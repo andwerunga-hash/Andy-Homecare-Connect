@@ -19,7 +19,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { ArrowRight, Loader2, Info, ImageIcon, X } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Info,
+  ImageIcon,
+  MessageCircle,
+  X,
+} from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -38,15 +46,61 @@ const formSchema = z.object({
   languages: z.string().optional(),
   availability: z.string().optional(),
   photoUrl: z.string().optional(),
+}).superRefine((values, ctx) => {
+  if (values.role !== "employer") return;
+
+  if (!values.skills?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["skills"],
+      message: "Please describe the skills needed for this role.",
+    });
+  }
+
+  if (!values.experience?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["experience"],
+      message: "Please describe the experience required for this role.",
+    });
+  }
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
 const PENDING_REGISTRATION_KEY = "andy_pending_registration_user_id";
+const WHATSAPP_VERIFICATION_NUMBER = "254706791121";
+
+function buildWhatsAppVerificationUrl(values: FormValues): string {
+  const isHousehelp = values.role === "housekeeper";
+  const message = [
+    "Hello Andy Homecare Connect team,",
+    "I have submitted my registration and would like my details reviewed for verification.",
+    "",
+    `Account type: ${isHousehelp ? "Househelp" : "Employer"}`,
+    `Full name: ${values.fullName.trim()}`,
+    `Phone number: ${values.phone.trim()}`,
+    `County: ${values.county}`,
+    `Constituency: ${values.constituency}`,
+    `Ward: ${values.ward}`,
+    `${isHousehelp ? "Expected salary" : "Salary/budget offered"}: Ksh ${values.salaryExpectation} per month`,
+    `${isHousehelp ? "Skills" : "Skills needed"}: ${values.skills?.trim() || "Not provided"}`,
+    `${isHousehelp ? "Experience" : "Experience required"}: ${values.experience?.trim() || "Not provided"}`,
+    `Availability: ${values.availability?.trim() || "Not provided"}`,
+    "",
+    "I understand that opening WhatsApp does not complete verification. The team must review my details.",
+  ].join("\n");
+
+  return `https://wa.me/${WHATSAPP_VERIFICATION_NUMBER}?text=${encodeURIComponent(message)}`;
+}
 
 export function Register() {
   const [, setLocation] = useLocation();
   const createUser = useCreateUser();
+  const [submittedRegistration, setSubmittedRegistration] = useState<{
+    userId: number;
+    values: FormValues;
+  } | null>(null);
   const [pendingUserId, setPendingUserId] = useState<number | null>(() => {
     const storedId = Number(
       window.localStorage.getItem(PENDING_REGISTRATION_KEY) ?? "",
@@ -101,6 +155,12 @@ export function Register() {
       setPendingUserId(null);
     }
   }, [pendingUserNotFound]);
+
+  useEffect(() => {
+    if (submittedRegistration) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [submittedRegistration]);
 
   const selectedConstituencies = selectedCounty
     ? (CONSTITUENCIES[selectedCounty] ?? [])
@@ -192,7 +252,7 @@ export function Register() {
             PENDING_REGISTRATION_KEY,
             String(user.id),
           );
-          setLocation(`/payment?userId=${user.id}`);
+          setSubmittedRegistration({ userId: user.id, values });
         },
       }
     );
@@ -211,29 +271,105 @@ export function Register() {
             <p className="text-muted-foreground text-lg">Create your profile to connect with trusted families and house helps across Kenya.</p>
           </div>
 
-          {pendingUser && !pendingUser.paymentVerified && (
-            <Alert className="mb-8">
-              <Info className="h-4 w-4" />
-              <AlertTitle>Registration in progress</AlertTitle>
-              <AlertDescription className="flex flex-col items-start gap-3">
-                <span>
-                  Your details are saved. Continue to the payment step without
-                  starting again.
-                </span>
+          {submittedRegistration ? (
+            <section
+              className="rounded-2xl border border-primary/20 bg-primary/5 p-6 md:p-8"
+              data-testid="status-registration-submitted"
+            >
+              <div className="mb-6 flex items-start gap-4">
+                <CheckCircle2
+                  className="mt-1 h-7 w-7 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h2 className="text-2xl font-bold">Registration details saved</h2>
+                  <p className="mt-2 text-muted-foreground">
+                    Your profile has been created. You can now send the details
+                    you entered to our team for review on WhatsApp.
+                  </p>
+                </div>
+              </div>
+
+              <Alert className="mb-6">
+                <Info className="h-4 w-4" />
+                <AlertTitle>Verification requires a team review</AlertTitle>
+                <AlertDescription>
+                  Opening WhatsApp does not send the message automatically or
+                  complete verification. Review the prefilled message and tap
+                  Send; our team must then review your details.
+                </AlertDescription>
+              </Alert>
+
+              <div className="space-y-4">
+                <Button
+                  asChild
+                  size="lg"
+                  className="h-auto min-h-12 w-full whitespace-normal rounded-full bg-green-700 px-5 py-3 text-center font-bold text-white hover:bg-green-800"
+                >
+                  <a
+                    href={buildWhatsAppVerificationUrl(submittedRegistration.values)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-whatsapp-registration"
+                  >
+                    <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    Send Registration Details for Verification on WhatsApp
+                  </a>
+                </Button>
+
+                <p className="text-center text-sm text-muted-foreground">
+                  If WhatsApp does not open,{" "}
+                  <a
+                    className="font-semibold text-primary underline underline-offset-4"
+                    href={buildWhatsAppVerificationUrl(submittedRegistration.values)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-whatsapp-registration-fallback"
+                  >
+                    open the prefilled message using this link
+                  </a>
+                  .
+                </p>
+
                 <Button
                   type="button"
                   variant="outline"
+                  className="w-full rounded-full font-semibold"
                   onClick={() =>
-                    setLocation(`/payment?userId=${pendingUser.id}`)
+                    setLocation(`/payment?userId=${submittedRegistration.userId}`)
                   }
+                  data-testid="button-continue-to-payment"
                 >
-                  Resume payment
+                  Continue to payment
+                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </Button>
-              </AlertDescription>
-            </Alert>
-          )}
+              </div>
+            </section>
+          ) : (
+            <>
+              {pendingUser && !pendingUser.paymentVerified && (
+                <Alert className="mb-8">
+                  <Info className="h-4 w-4" />
+                  <AlertTitle>Registration in progress</AlertTitle>
+                  <AlertDescription className="flex flex-col items-start gap-3">
+                    <span>
+                      Your details are saved. Continue to the payment step without
+                      starting again.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setLocation(`/payment?userId=${pendingUser.id}`)
+                      }
+                    >
+                      Resume payment
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
 
-          <Form {...form}>
+              <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               
               <FormField
@@ -244,7 +380,14 @@ export function Register() {
                     <FormLabel className="text-base font-bold">I am a...</FormLabel>
                     <FormControl>
                       <RadioGroup
-                        onValueChange={field.onChange}
+                        onValueChange={(nextRole) => {
+                          if (nextRole !== field.value) {
+                            form.setValue("skills", "");
+                            form.setValue("experience", "");
+                            form.setValue("languages", "");
+                          }
+                          field.onChange(nextRole);
+                        }}
                         defaultValue={field.value}
                         className="grid md:grid-cols-2 gap-4"
                       >
@@ -618,7 +761,7 @@ export function Register() {
                 />
               </div>
 
-              {role === "housekeeper" && (
+              {role === "housekeeper" ? (
                 <div className="grid md:grid-cols-2 gap-6 p-6 bg-accent/20 rounded-2xl border border-accent">
                   <FormField
                     control={form.control}
@@ -657,6 +800,49 @@ export function Register() {
                         <FormLabel>Languages</FormLabel>
                         <FormControl>
                           <Input placeholder="e.g. English, Swahili" {...field} className="bg-white" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-6 p-6 bg-accent/20 rounded-2xl border border-accent">
+                  <FormField
+                    control={form.control}
+                    name="skills"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
+                        <FormLabel>Skills needed (Required)</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. Cooking, childcare, cleaning"
+                            {...field}
+                            className="bg-white"
+                            data-testid="input-employer-skills"
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          List the skills you need in the person you hire.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="experience"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
+                        <FormLabel>Experience required (Required)</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. 2 years, or entry-level welcome"
+                            {...field}
+                            className="bg-white"
+                            data-testid="input-employer-experience"
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -713,7 +899,9 @@ export function Register() {
               </div>
 
             </form>
-          </Form>
+              </Form>
+            </>
+          )}
         </div>
       </main>
 
