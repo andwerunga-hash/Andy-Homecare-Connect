@@ -1,8 +1,11 @@
 import { Router, type Request, type Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
+import { publicUser } from "../lib/public-user";
+import { requireAuth, requireSameOrigin, TOKEN_COOKIE } from "../middlewares/auth";
 
 const router = Router();
 
@@ -12,8 +15,6 @@ if (!JWT_SECRET) {
   console.warn("JWT_SECRET is not configured. Authentication tokens will not work.");
 }
 
-const TOKEN_COOKIE = "andy_homecare_token";
-
 function createToken(userId: number) {
   if (!JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
@@ -22,16 +23,32 @@ function createToken(userId: number) {
   return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
 }
 
-function publicUser(user: typeof usersTable.$inferSelect) {
-  const { passwordHash, ...safeUser } = user;
-  return safeUser;
-}
-
-router.post("/auth/register", async (req: Request, res: Response) => {
+router.post("/auth/register", requireSameOrigin, async (req: Request, res: Response) => {
   try {
     const { fullName, email, phone, password, role, county, constituency, ward } = req.body ?? {};
 
-    if (!fullName || !email || !phone || !password || !role || !county) {
+    if (!JWT_SECRET) {
+      return res.status(503).json({
+        message: "Authentication is not configured.",
+      });
+    }
+
+    if (
+      typeof fullName !== "string" ||
+      typeof email !== "string" ||
+      typeof phone !== "string" ||
+      typeof password !== "string" ||
+      typeof role !== "string" ||
+      typeof county !== "string" ||
+      !fullName.trim() ||
+      !email.trim() ||
+      !phone.trim() ||
+      !county.trim() ||
+      fullName.trim().length < 2 ||
+      county.trim().length < 2 ||
+      phone.trim().length < 10 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    ) {
       return res.status(400).json({
         message: "Full name, email, phone, password, role and county are required.",
       });
@@ -43,25 +60,24 @@ router.post("/auth/register", async (req: Request, res: Response) => {
       });
     }
 
+    const allowedRoles = ["employer", "housekeeper"];
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({
+        message: "Role must be employer or housekeeper.",
+      });
+    }
+
     const normalizedEmail = String(email).trim().toLowerCase();
 
     const existing = await db
       .select({ id: usersTable.id })
       .from(usersTable)
-      .where(eq(usersTable.email, normalizedEmail))
+      .where(sql`lower(${usersTable.email}) = ${normalizedEmail}`)
       .limit(1);
 
     if (existing.length > 0) {
       return res.status(409).json({
         message: "An account with this email already exists.",
-      });
-    }
-
-    const allowedRoles = ["employer", "housekeeper"];
-
-    if (!allowedRoles.includes(role)) {
-      return res.status(400).json({
-        message: "Role must be employer or housekeeper.",
       });
     }
 
@@ -78,6 +94,10 @@ router.post("/auth/register", async (req: Request, res: Response) => {
         county: String(county).trim(),
         constituency: constituency ? String(constituency).trim() : null,
         ward: ward ? String(ward).trim() : null,
+        accountStatus: "pending_payment",
+        registrationFlow: "payment_first",
+        profileCompleted: false,
+        paymentVerified: false,
       })
       .returning();
 
@@ -94,6 +114,16 @@ router.post("/auth/register", async (req: Request, res: Response) => {
       user: publicUser(user),
     });
   } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "23505"
+    ) {
+      return res.status(409).json({
+        message: "An account with this email already exists.",
+      });
+    }
     console.error("Registration error:", error);
     return res.status(500).json({
       message: "Unable to create account.",
@@ -101,7 +131,68 @@ router.post("/auth/register", async (req: Request, res: Response) => {
   }
 });
 
-router.post("/auth/login", async (req: Request, res: Response) => {
+router.post("/auth/claim", requireSameOrigin, async (req: Request, res: Response) => {
+  const { userId, claimToken, password } = req.body ?? {};
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    typeof claimToken !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(claimToken) ||
+    typeof password !== "string" ||
+    password.length < 8
+  ) {
+    res.status(400).json({
+      message: "A valid user ID, claim code, and password of at least 8 characters are required.",
+    });
+    return;
+  }
+
+  const claimTokenHash = createHash("sha256")
+    .update(claimToken.toLowerCase())
+    .digest("hex");
+  const claimValid = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(and(
+      eq(usersTable.id, userId),
+      eq(usersTable.registrationFlow, "legacy"),
+      isNull(usersTable.passwordHash),
+      eq(usersTable.accountClaimTokenHash, claimTokenHash),
+      gt(usersTable.accountClaimExpiresAt, new Date()),
+    ))
+    .limit(1);
+
+  if (claimValid.length === 0) {
+    res.status(400).json({ message: "The account claim code is invalid or expired." });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const [user] = await db
+    .update(usersTable)
+    .set({
+      passwordHash,
+      accountClaimTokenHash: null,
+      accountClaimExpiresAt: null,
+    })
+    .where(and(
+      eq(usersTable.id, userId),
+      eq(usersTable.registrationFlow, "legacy"),
+      isNull(usersTable.passwordHash),
+      eq(usersTable.accountClaimTokenHash, claimTokenHash),
+      gt(usersTable.accountClaimExpiresAt, new Date()),
+    ))
+    .returning({ id: usersTable.id });
+
+  if (!user) {
+    res.status(400).json({ message: "The account claim code is invalid or expired." });
+    return;
+  }
+
+  res.json({ message: "Account claimed. You can now sign in with your new password." });
+});
+
+router.post("/auth/login", requireSameOrigin, async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body ?? {};
 
@@ -125,7 +216,11 @@ router.post("/auth/login", async (req: Request, res: Response) => {
       });
     }
 
-    if (user.accountStatus !== "active") {
+    const canContinueOnboarding =
+      user.registrationFlow === "payment_first" &&
+      (user.accountStatus === "pending_payment" ||
+        user.accountStatus === "pending_profile");
+    if (user.accountStatus !== "active" && !canContinueOnboarding) {
       return res.status(403).json({
         message: "This account is not active.",
       });
@@ -162,55 +257,30 @@ router.post("/auth/login", async (req: Request, res: Response) => {
   }
 });
 
-router.post("/auth/logout", (_req: Request, res: Response) => {
+router.post("/auth/logout", requireSameOrigin, (_req: Request, res: Response) => {
   res.clearCookie(TOKEN_COOKIE);
   return res.json({ message: "Logged out successfully." });
 });
 
-router.get("/auth/me", async (req: Request, res: Response) => {
-  try {
-    if (!JWT_SECRET) {
-      return res.status(500).json({
-        message: "Authentication is not configured.",
-      });
-    }
-
-    const token = req.cookies?.[TOKEN_COOKIE];
-
-    if (!token) {
-      return res.status(401).json({
-        message: "Not authenticated.",
-      });
-    }
-
-    const payload = jwt.verify(token, JWT_SECRET) as { userId?: number };
-
-    if (!payload.userId) {
-      return res.status(401).json({
-        message: "Invalid authentication token.",
-      });
-    }
-
-    const [user] = await db
-      .select()
-      .from(usersTable)
-      .where(eq(usersTable.id, payload.userId))
-      .limit(1);
-
-    if (!user) {
-      return res.status(401).json({
-        message: "User account not found.",
-      });
-    }
-
-    return res.json({
-      user: publicUser(user),
-    });
-  } catch {
-    return res.status(401).json({
-      message: "Invalid or expired authentication token.",
-    });
+router.get("/auth/me", requireAuth, async (req: Request, res: Response) => {
+  const authUser = req.authUser;
+  if (!authUser) {
+    res.status(401).json({ message: "Not authenticated." });
+    return;
   }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, authUser.id))
+    .limit(1);
+
+  if (!user) {
+    res.status(401).json({ message: "User account not found." });
+    return;
+  }
+
+  res.json({ user: publicUser(user) });
 });
 
 export default router;

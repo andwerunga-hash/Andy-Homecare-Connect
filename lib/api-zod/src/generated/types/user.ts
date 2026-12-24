@@ -5,6 +5,8 @@
  * Andy Homecare Connect API
  * OpenAPI spec version: 0.1.0
  */
+import type { UserAccountStatus } from './userAccountStatus';
+import type { UserRegistrationFlow } from './userRegistrationFlow';
 import type { UserRole } from './userRole';
 
 export interface User {
@@ -29,5 +31,8 @@ export interface User {
   /** @nullable */
   availability?: string | null;
   paymentVerified: boolean;
+  registrationFlow: UserRegistrationFlow;
+  profileCompleted: boolean;
+  accountStatus: UserAccountStatus;
   registeredAt: Date;
 }

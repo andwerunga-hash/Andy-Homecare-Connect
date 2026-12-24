@@ -6,24 +6,34 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export * from './adminActionInput';
+export * from './accountRegistrationInput';
+export * from './accountRegistrationInputRole';
 export * from './adminRevenue';
+export * from './adminSessionInput';
+export * from './adminSessionStatus';
+export * from './authResponse';
+export * from './claimTokenResponse';
+export * from './deleteMemberResponse';
 export * from './errorResponse';
-export * from './getAdminDashboardParams';
-export * from './getAdminRevenueParams';
 export * from './getFeaturedUsersParams';
 export * from './getFeaturedUsersRole';
 export * from './healthStatus';
+export * from './legacyClaimInput';
 export * from './listUsersParams';
 export * from './listUsersRole';
+export * from './messageResponse';
 export * from './payment';
 export * from './paymentInput';
 export * from './paymentStatus';
 export * from './platformStats';
 export * from './user';
+export * from './userAccountStatus';
 export * from './userInput';
 export * from './userInputRole';
+export * from './userRegistrationFlow';
 export * from './userRole';
 export * from './userUpdate';
 export * from './userWithPayment';
+export * from './userWithPaymentAccountStatus';
+export * from './userWithPaymentRegistrationFlow';
 export * from './userWithPaymentRole';

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetAdminRevenueParams = {
-adminPin: string;
-};
+export interface DeleteMemberResponse {
+  success: boolean;
+  deletedUserId: number;
+}
