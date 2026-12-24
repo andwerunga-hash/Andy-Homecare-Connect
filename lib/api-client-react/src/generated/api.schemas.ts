@@ -21,6 +21,23 @@ export const UserRole = {
   housekeeper: 'housekeeper',
 } as const;
 
+export type UserRegistrationFlow = typeof UserRegistrationFlow[keyof typeof UserRegistrationFlow];
+
+
+export const UserRegistrationFlow = {
+  legacy: 'legacy',
+  payment_first: 'payment_first',
+} as const;
+
+export type UserAccountStatus = typeof UserAccountStatus[keyof typeof UserAccountStatus];
+
+
+export const UserAccountStatus = {
+  active: 'active',
+  pending_payment: 'pending_payment',
+  pending_profile: 'pending_profile',
+} as const;
+
 export interface User {
   id: number;
   fullName: string;
@@ -43,6 +60,9 @@ export interface User {
   /** @nullable */
   availability?: string | null;
   paymentVerified: boolean;
+  registrationFlow: UserRegistrationFlow;
+  profileCompleted: boolean;
+  accountStatus: UserAccountStatus;
   registeredAt: string;
 }
 
@@ -52,6 +72,23 @@ export type UserWithPaymentRole = typeof UserWithPaymentRole[keyof typeof UserWi
 export const UserWithPaymentRole = {
   employer: 'employer',
   housekeeper: 'housekeeper',
+} as const;
+
+export type UserWithPaymentRegistrationFlow = typeof UserWithPaymentRegistrationFlow[keyof typeof UserWithPaymentRegistrationFlow];
+
+
+export const UserWithPaymentRegistrationFlow = {
+  legacy: 'legacy',
+  payment_first: 'payment_first',
+} as const;
+
+export type UserWithPaymentAccountStatus = typeof UserWithPaymentAccountStatus[keyof typeof UserWithPaymentAccountStatus];
+
+
+export const UserWithPaymentAccountStatus = {
+  active: 'active',
+  pending_payment: 'pending_payment',
+  pending_profile: 'pending_profile',
 } as const;
 
 export interface UserWithPayment {
@@ -76,6 +113,10 @@ export interface UserWithPayment {
   /** @nullable */
   availability?: string | null;
   paymentVerified: boolean;
+  registrationFlow: UserWithPaymentRegistrationFlow;
+  profileCompleted: boolean;
+  accountStatus: UserWithPaymentAccountStatus;
+  needsAccountClaim: boolean;
   registeredAt: string;
   /** @nullable */
   paymentId?: number | null;
@@ -120,6 +161,52 @@ export interface UserInput {
   availability?: string;
 }
 
+export type AccountRegistrationInputRole = typeof AccountRegistrationInputRole[keyof typeof AccountRegistrationInputRole];
+
+
+export const AccountRegistrationInputRole = {
+  employer: 'employer',
+  housekeeper: 'housekeeper',
+} as const;
+
+export interface AccountRegistrationInput {
+  /** @minLength 2 */
+  fullName: string;
+  role: AccountRegistrationInputRole;
+  /** @minLength 2 */
+  county: string;
+  /** @minLength 10 */
+  phone: string;
+  /** @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$ */
+  email: string;
+  /** @minLength 8 */
+  password: string;
+}
+
+export interface AuthResponse {
+  user: User;
+}
+
+export interface LegacyClaimInput {
+  /** @minimum 1 */
+  userId: number;
+  /** @pattern ^[a-fA-F0-9]{64}$ */
+  claimToken: string;
+  /** @minLength 8 */
+  password: string;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface ClaimTokenResponse {
+  userId: number;
+  fullName: string;
+  claimToken: string;
+  expiresAt: string;
+}
+
 export interface UserUpdate {
   /** @minLength 2 */
   fullName?: string;
@@ -154,17 +241,29 @@ export interface Payment {
   submittedAt: string;
 }
 
+/**
+ * User identity and amount are derived from the authenticated account.
+ */
 export interface PaymentInput {
-  userId: number;
   /** @minLength 5 */
   mpesaCode: string;
-  /** @minimum 100 */
-  amount: number;
 }
 
-export interface AdminActionInput {
-  /** @minLength 4 */
-  adminPin: string;
+export interface AdminSessionInput {
+  /**
+     * @minLength 4
+     * @maxLength 256
+     */
+  pin: string;
+}
+
+export interface AdminSessionStatus {
+  authenticated: boolean;
+}
+
+export interface DeleteMemberResponse {
+  success: boolean;
+  deletedUserId: number;
 }
 
 export interface AdminRevenue {
@@ -208,12 +307,4 @@ export const GetFeaturedUsersRole = {
   employer: 'employer',
   housekeeper: 'housekeeper',
 } as const;
-
-export type GetAdminDashboardParams = {
-adminPin: string;
-};
-
-export type GetAdminRevenueParams = {
-adminPin: string;
-};
 

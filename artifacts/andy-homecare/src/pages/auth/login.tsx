@@ -40,7 +40,20 @@ export function Login() {
         return;
       }
 
-      setLocation("/");
+      const user = data?.user;
+      if (
+        user?.registrationFlow === "payment_first" &&
+        user?.accountStatus === "pending_payment"
+      ) {
+        setLocation("/payment");
+      } else if (
+        user?.registrationFlow === "payment_first" &&
+        user?.accountStatus === "pending_profile"
+      ) {
+        setLocation("/complete-profile");
+      } else {
+        setLocation("/");
+      }
     } catch {
       setError("Unable to connect to the server. Please try again.");
     } finally {
@@ -129,6 +142,15 @@ export function Login() {
               className="font-semibold text-primary hover:underline"
             >
               Join Community
+            </Link>
+          </div>
+          <div className="mt-3 text-center text-sm text-muted-foreground">
+            Have an existing profile without a password?{" "}
+            <Link
+              href="/claim-account"
+              className="font-semibold text-primary hover:underline"
+            >
+              Claim your account
             </Link>
           </div>
         </div>

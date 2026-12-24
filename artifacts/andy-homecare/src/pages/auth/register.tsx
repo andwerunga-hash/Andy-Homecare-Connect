@@ -6,11 +6,6 @@ import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import {
-  getGetUserQueryKey,
-  useCreateUser,
-  useGetUser,
-} from "@workspace/api-client-react";
 import { Navbar } from "@/components/shared/navbar";
 import { Footer } from "@/components/shared/footer";
 import { Button } from "@/components/ui/button";
@@ -27,6 +22,7 @@ import {
   ImageIcon,
   MessageCircle,
   X,
+  Clock,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -68,8 +64,20 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-const PENDING_REGISTRATION_KEY = "andy_pending_registration_user_id";
 const WHATSAPP_VERIFICATION_NUMBER = "254706791121";
+
+type SessionUser = {
+  id: number;
+  fullName: string;
+  role: "employer" | "housekeeper";
+  county: string;
+  phone: string;
+  email: string | null;
+  accountStatus: string;
+  registrationFlow: string;
+  profileCompleted: boolean;
+  paymentVerified: boolean;
+};
 
 function buildWhatsAppVerificationUrl(values: FormValues): string {
   const isHousehelp = values.role === "housekeeper";
@@ -96,27 +104,15 @@ function buildWhatsAppVerificationUrl(values: FormValues): string {
 
 export function Register() {
   const [, setLocation] = useLocation();
-  const createUser = useCreateUser();
+  const [authUser, setAuthUser] = useState<SessionUser | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [submittedRegistration, setSubmittedRegistration] = useState<{
     userId: number;
     values: FormValues;
   } | null>(null);
-  const [pendingUserId, setPendingUserId] = useState<number | null>(() => {
-    const storedId = Number(
-      window.localStorage.getItem(PENDING_REGISTRATION_KEY) ?? "",
-    );
-    return Number.isInteger(storedId) && storedId > 0 ? storedId : null;
-  });
-  const { data: pendingUser, isError: pendingUserNotFound } = useGetUser(
-    pendingUserId ?? 0,
-    {
-      query: {
-        queryKey: getGetUserQueryKey(pendingUserId ?? 0),
-        enabled: pendingUserId != null,
-        retry: false,
-      },
-    },
-  );
   const [countyOpen, setCountyOpen] = useState(false);
   const [countySearch, setCountySearch] = useState("");
   const [constituencyOpen, setConstituencyOpen] = useState(false);
@@ -144,17 +140,59 @@ export function Register() {
     },
   });
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then(async (response) => {
+        if (response.status === 401) return null;
+        if (!response.ok) throw new Error("Unable to check your account.");
+        return (await response.json()) as { user: SessionUser };
+      })
+      .then((result) => {
+        if (!cancelled && result) setAuthUser(result.user);
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) {
+          setAuthError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Unable to check your account.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsAuthLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
+    form.reset({
+      role: authUser.role,
+      fullName: authUser.fullName,
+      county: authUser.county,
+      constituency: "",
+      ward: "",
+      phone: authUser.phone,
+      email: authUser.email ?? "",
+      bio: "",
+      salaryExpectation: 0,
+      skills: "",
+      experience: "",
+      languages: "",
+      availability: "",
+      photoUrl: "",
+    });
+  }, [authUser, form]);
+
   const role = form.watch("role");
   const photoUrl = form.watch("photoUrl");
   const selectedCounty = form.watch("county");
   const selectedConstituency = form.watch("constituency");
-
-  useEffect(() => {
-    if (pendingUserNotFound) {
-      window.localStorage.removeItem(PENDING_REGISTRATION_KEY);
-      setPendingUserId(null);
-    }
-  }, [pendingUserNotFound]);
 
   useEffect(() => {
     if (submittedRegistration) {
@@ -243,22 +281,108 @@ export function Register() {
   };
 
 
-  const onSubmit = (values: FormValues) => {
-    createUser.mutate(
-      { data: values },
-      {
-        onSuccess: (user) => {
-          window.localStorage.setItem(
-            PENDING_REGISTRATION_KEY,
-            String(user.id),
-          );
-          setSubmittedRegistration({ userId: user.id, values });
-        },
+  const onSubmit = async (values: FormValues) => {
+    if (!authUser) return;
+    setSubmitError("");
+    setIsSaving(true);
+
+    try {
+      const response = await fetch("/api/users/me/profile", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        setSubmitError(result?.error || "Failed to save your profile.");
+        return;
       }
-    );
+
+      setSubmittedRegistration({ userId: authUser.id, values });
+    } catch (requestError) {
+      setSubmitError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to connect to the server.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const counties = KENYA_COUNTIES;
+
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
+        <Navbar />
+        <main className="flex-1 container mx-auto px-4 py-20 text-center">
+          <Info className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
+          <h1 className="mb-2 text-2xl font-bold">Sign in to continue</h1>
+          <p className="mb-8 text-muted-foreground">
+            Your profile form is available after your payment has been approved.
+          </p>
+          {authError && <p className="mb-4 text-sm text-destructive">{authError}</p>}
+          <Link href="/login">
+            <Button>Member Login</Button>
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (authUser.registrationFlow !== "payment_first" || authUser.accountStatus === "active") {
+    return (
+      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
+        <Navbar />
+        <main className="flex-1 container mx-auto px-4 py-20 text-center">
+          <h1 className="mb-3 text-2xl font-bold">Profile registration complete</h1>
+          <p className="mb-8 text-muted-foreground">
+            Your existing profile and payment status have been preserved.
+          </p>
+          <Link href={`/profile/${authUser.id}`}>
+            <Button>Go to Profile</Button>
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (authUser.accountStatus !== "pending_profile" || !authUser.paymentVerified) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
+        <Navbar />
+        <main className="flex-1 container mx-auto px-4 py-20 text-center">
+          <Clock className="mx-auto mb-4 h-16 w-16 text-amber-600" />
+          <h1 className="mb-2 text-2xl font-bold">Payment approval required</h1>
+          <p className="mb-8 text-muted-foreground">
+            Complete payment and wait for Admin Dashboard approval before filling
+            out your profile.
+          </p>
+          <Link href="/payment">
+            <Button>Continue to Payment</Button>
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-muted/20">
@@ -267,8 +391,8 @@ export function Register() {
       <main className="flex-1 container mx-auto px-4 py-12 max-w-3xl">
         <div className="bg-white rounded-3xl p-6 md:p-10 shadow-sm border border-border/50">
           <div className="mb-8">
-            <h1 className="text-3xl font-extrabold mb-2">Join the Community</h1>
-            <p className="text-muted-foreground text-lg">Create your profile to connect with trusted families and house helps across Kenya.</p>
+            <h1 className="text-3xl font-extrabold mb-2">Complete Your Profile</h1>
+            <p className="text-muted-foreground text-lg">Payment approval is complete. Add your profile details to join the community.</p>
           </div>
 
           {submittedRegistration ? (
@@ -282,21 +406,20 @@ export function Register() {
                   aria-hidden="true"
                 />
                 <div>
-                  <h2 className="text-2xl font-bold">Registration details saved</h2>
+                  <h2 className="text-2xl font-bold">Profile details saved</h2>
                   <p className="mt-2 text-muted-foreground">
-                    Your profile has been created. You can now send the details
-                    you entered to our team for review on WhatsApp.
+                    Your payment was approved and your profile is now live. You
+                    can also send the details to our team for review on WhatsApp.
                   </p>
                 </div>
               </div>
 
               <Alert className="mb-6">
                 <Info className="h-4 w-4" />
-                <AlertTitle>Verification requires a team review</AlertTitle>
+                <AlertTitle>Share your profile details with the team</AlertTitle>
                 <AlertDescription>
-                  Opening WhatsApp does not send the message automatically or
-                  complete verification. Review the prefilled message and tap
-                  Send; our team must then review your details.
+                  Opening WhatsApp does not send the message automatically.
+                  Review the prefilled message and tap Send.
                 </AlertDescription>
               </Alert>
 
@@ -313,7 +436,7 @@ export function Register() {
                     data-testid="link-whatsapp-registration"
                   >
                     <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    Send Registration Details for Verification on WhatsApp
+                    Send Profile Details for Review on WhatsApp
                   </a>
                 </Button>
 
@@ -336,39 +459,17 @@ export function Register() {
                   variant="outline"
                   className="w-full rounded-full font-semibold"
                   onClick={() =>
-                    setLocation(`/payment?userId=${submittedRegistration.userId}`)
+                    setLocation(`/profile/${submittedRegistration.userId}`)
                   }
-                  data-testid="button-continue-to-payment"
+                  data-testid="button-view-profile"
                 >
-                  Continue to payment
+                  Go to Profile
                   <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </Button>
               </div>
             </section>
           ) : (
             <>
-              {pendingUser && !pendingUser.paymentVerified && (
-                <Alert className="mb-8">
-                  <Info className="h-4 w-4" />
-                  <AlertTitle>Registration in progress</AlertTitle>
-                  <AlertDescription className="flex flex-col items-start gap-3">
-                    <span>
-                      Your details are saved. Continue to the payment step without
-                      starting again.
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() =>
-                        setLocation(`/payment?userId=${pendingUser.id}`)
-                      }
-                    >
-                      Resume payment
-                    </Button>
-                  </AlertDescription>
-                </Alert>
-              )}
-
               <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               
@@ -389,6 +490,7 @@ export function Register() {
                           field.onChange(nextRole);
                         }}
                         defaultValue={field.value}
+                        disabled
                         className="grid md:grid-cols-2 gap-4"
                       >
                         <Label
@@ -869,11 +971,11 @@ export function Register() {
                 )}
               />
 
-              {createUser.isError && (
+              {submitError && (
                 <Alert variant="destructive">
                   <AlertTitle>Error</AlertTitle>
                   <AlertDescription>
-                    {createUser.error?.data?.error || createUser.error?.message || JSON.stringify(createUser.error) || "Failed to register. Please try again."}
+                    {submitError}
                   </AlertDescription>
                 </Alert>
               )}
@@ -883,16 +985,16 @@ export function Register() {
                   type="submit" 
                   size="lg" 
                   className="rounded-full px-8 font-bold h-12 w-full md:w-auto"
-                  disabled={createUser.isPending}
+                  disabled={isSaving}
                 >
-                  {createUser.isPending ? (
+                  {isSaving ? (
                     <>
                       <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                      Creating Profile...
+                      Saving Profile...
                     </>
                   ) : (
                     <>
-                      Continue to Verification <ArrowRight className="ml-2 w-5 h-5" />
+                      Complete Registration <ArrowRight className="ml-2 w-5 h-5" />
                     </>
                   )}
                 </Button>

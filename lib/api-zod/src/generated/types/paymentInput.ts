@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * User identity and amount are derived from the authenticated account.
+ */
 export interface PaymentInput {
-  userId: number;
   /** @minLength 5 */
   mpesaCode: string;
-  /** @minimum 100 */
-  amount: number;
 }

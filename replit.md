@@ -10,7 +10,8 @@ Kenya's trusted marketplace connecting families with dedicated house helps — a
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required runtime secrets: `DATABASE_URL`, `JWT_SECRET`, `ADMIN_PIN`, and `ADMIN_SESSION_SECRET` (at least 32 random bytes). Configure them in the deployment's secret manager; never commit or reuse production secrets in a preview environment.
+- Preview administrator sign-in also requires the `0002_admin_login_attempts.sql` migration on the preview database; never apply it to production without separate approval.
 
 ## Stack
 
@@ -26,7 +27,7 @@ Kenya's trusted marketplace connecting families with dedicated house helps — a
 
 - `artifacts/andy-homecare/` — React frontend
 - `artifacts/api-server/src/routes/` — API routes (users, payments, stats, health)
-- `lib/db/src/schema/` — users.ts, payments.ts
+- `lib/db/src/schema/` — users.ts, payments.ts, admin-login-attempts.ts
 - `lib/api-spec/openapi.yaml` — API contract (source of truth)
 
 ## Product
@@ -42,11 +43,12 @@ Kenya's trusted marketplace connecting families with dedicated house helps — a
 
 - Paybill: **542542**
 - Account: **22703**
-- Amount: **Ksh 250** (both employers and housekeepers)
+- Househelp registration: **KSh 100**
+- Employer registration: **KSh 500**
 
 ## Architecture decisions
 
-- Registration fee of Ksh 250 via Mpesa is manually verified by admin (payment status: pending → verified)
+- Registration fees are manually verified by an administrator (payment status: pending → verified)
 - Contact info (phone, email) is visible on all profiles regardless of verification, enabling free direct interaction
 - Photos are optional (avatar fallback shows initials)
 - Skills stored as comma-separated text for simplicity

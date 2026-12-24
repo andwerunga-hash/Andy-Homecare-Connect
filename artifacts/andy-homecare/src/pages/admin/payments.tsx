@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetAdminDashboard,
   getGetAdminDashboardQueryKey,
   useAdminApproveUser,
   useAdminRejectUser,
+  getGetAdminRevenueQueryKey,
 } from "@workspace/api-client-react";
 import { Navbar } from "@/components/shared/navbar";
 import { Footer } from "@/components/shared/footer";
@@ -15,17 +16,27 @@ import { format } from "date-fns";
 
 // ─── PIN Gate ────────────────────────────────────────────────────────────────
 
-function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
+function PinGate({
+  onUnlock,
+}: {
+  onUnlock: (pin: string) => Promise<string | null>;
+}) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pin.length < 4) {
       setError("PIN must be at least 4 digits.");
       return;
     }
-    onUnlock(pin);
+
+    setSubmitting(true);
+    const message = await onUnlock(pin);
+    setPin("");
+    setError(message ?? "");
+    setSubmitting(false);
   }
 
   return (
@@ -59,8 +70,10 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
             <Input
               type="password"
               inputMode="numeric"
+              autoComplete="current-password"
               placeholder="Enter PIN"
               value={pin}
+              maxLength={256}
               onChange={(e) => {
                 setPin(e.target.value);
                 setError("");
@@ -71,9 +84,10 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
             {error && <p className="text-sm text-red-600 text-center">{error}</p>}
             <Button
               type="submit"
+              disabled={submitting}
               className="w-full h-12 bg-[#006600] hover:bg-[#005200] text-white font-bold"
             >
-              Unlock Dashboard
+              {submitting ? "Checking…" : "Unlock Dashboard"}
             </Button>
           </form>
         </div>
@@ -107,23 +121,37 @@ function StatusBadge({ status }: { status: string | null }) {
 
 type Tab = "all" | "pending" | "verified" | "rejected";
 
-function Dashboard({ adminPin }: { adminPin: string }) {
+function Dashboard({ onLogout }: { onLogout: () => void }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("pending");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [claimingUserId, setClaimingUserId] = useState<number | null>(null);
+  const [claimCode, setClaimCode] = useState<{
+    userId: number;
+    fullName: string;
+    token: string;
+    expiresAt: string;
+  } | null>(null);
 
-  const { data: users = [], isLoading, isError } = useGetAdminDashboard(
-    { adminPin },
-    { query: { queryKey: getGetAdminDashboardQueryKey({ adminPin }), retry: false, staleTime: 0 } }
-  );
+  const { data: users = [], isLoading, isError } = useGetAdminDashboard({
+    query: {
+      queryKey: getGetAdminDashboardQueryKey(),
+      retry: false,
+      staleTime: 0,
+    },
+  });
 
   const approve = useAdminApproveUser({
     mutation: {
       onSuccess: (_, vars) => {
-        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey({ adminPin }) });
+        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         const userId = (vars as { userId: number }).userId;
         const user = users.find((u) => u.id === userId);
-        setActionMsg(`✅ ${user?.fullName ?? "User"} approved — WhatsApp notification sent.`);
+        setActionMsg(
+          user?.registrationFlow === "payment_first"
+            ? `✅ ${user.fullName} payment approved — profile completion unlocked.`
+            : `✅ ${user?.fullName ?? "User"} approved.`,
+        );
         setTimeout(() => setActionMsg(null), 4000);
       },
     },
@@ -132,21 +160,25 @@ function Dashboard({ adminPin }: { adminPin: string }) {
   const reject = useAdminRejectUser({
     mutation: {
       onSuccess: (_, vars) => {
-        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey({ adminPin }) });
+        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
         const userId = (vars as { userId: number }).userId;
         const user = users.find((u) => u.id === userId);
-        setActionMsg(`❌ ${user?.fullName ?? "User"} rejected — WhatsApp notification sent.`);
+        setActionMsg(
+          user?.registrationFlow === "payment_first"
+            ? `❌ ${user.fullName} payment rejected — profile completion remains locked.`
+            : `❌ ${user?.fullName ?? "User"} rejected.`,
+        );
         setTimeout(() => setActionMsg(null), 4000);
       },
     },
   });
 
   function handleApprove(userId: number) {
-    approve.mutate({ userId, data: { adminPin } });
+    approve.mutate({ userId });
   }
 
   function handleReject(userId: number) {
-    reject.mutate({ userId, data: { adminPin } });
+    reject.mutate({ userId });
   }
 
   async function handleDelete(userId: number, fullName: string) {
@@ -161,13 +193,10 @@ function Dashboard({ adminPin }: { adminPin: string }) {
     try {
       const response = await fetch(`/api/admin/user/${userId}`, {
         method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ adminPin }),
+        credentials: "same-origin",
       });
 
-      const result = await response.json();
+      const result = response.status === 204 ? {} : await response.json();
 
       if (!response.ok) {
         throw new Error(result.error || "Unable to delete member.");
@@ -176,13 +205,44 @@ function Dashboard({ adminPin }: { adminPin: string }) {
       setActionMsg(`Member has been permanently deleted.`);
 
       queryClient.invalidateQueries({
-        queryKey: getGetAdminDashboardQueryKey({ adminPin }),
+        queryKey: getGetAdminDashboardQueryKey(),
       });
       setTimeout(() => setActionMsg(null), 4000);
     } catch (error) {
       setActionMsg(
         `❌ ${error instanceof Error ? error.message : "Unable to delete member."}`
       );
+      setTimeout(() => setActionMsg(null), 5000);
+    }
+  }
+
+  async function handleIssueClaim(userId: number, fullName: string) {
+    setClaimingUserId(userId);
+    setActionMsg(null);
+    try {
+      const response = await fetch(`/api/admin/claim/${userId}`, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to issue account claim code.");
+      }
+      setClaimCode({
+        userId,
+        fullName,
+        token: result.claimToken,
+        expiresAt: result.expiresAt,
+      });
+      setActionMsg(
+        "A one-time claim code was created. Share it only after verifying the user's identity.",
+      );
+    } catch (error) {
+      setActionMsg(
+        `❌ ${error instanceof Error ? error.message : "Unable to issue claim code."}`,
+      );
+    } finally {
+      setClaimingUserId(null);
       setTimeout(() => setActionMsg(null), 5000);
     }
   }
@@ -218,10 +278,17 @@ function Dashboard({ adminPin }: { adminPin: string }) {
       <main className="flex-1 container mx-auto px-4 py-10 max-w-6xl">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-extrabold text-foreground">Admin Dashboard</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Review registrations, verify Mpesa payments, and approve profiles.
-          </p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-extrabold text-foreground">Admin Dashboard</h1>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Review registrations, verify Mpesa payments, and approve profiles.
+              </p>
+            </div>
+            <Button variant="outline" onClick={onLogout}>
+              Sign out
+            </Button>
+          </div>
         </div>
 
         {/* Stats row */}
@@ -246,6 +313,26 @@ function Dashboard({ adminPin }: { adminPin: string }) {
         {actionMsg && (
           <div className="mb-4 bg-[#006600]/10 border border-[#006600]/30 text-[#006600] text-sm rounded-xl px-4 py-3 font-medium">
             {actionMsg}
+          </div>
+        )}
+
+        {claimCode && (
+          <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <div className="mb-2 flex items-center justify-between gap-4">
+              <p className="font-semibold text-amber-900">
+                One-time claim code for {claimCode.fullName} (profile #{claimCode.userId})
+              </p>
+              <Button size="sm" variant="outline" onClick={() => setClaimCode(null)}>
+                Hide
+              </Button>
+            </div>
+            <code className="block break-all rounded bg-white p-3 text-sm">
+              {claimCode.token}
+            </code>
+            <p className="mt-2 text-xs text-amber-900">
+              Expires {format(new Date(claimCode.expiresAt), "MMM d, yyyy HH:mm")}.
+              Deliver it only through a verified channel; it can set this account's password.
+            </p>
           </div>
         )}
 
@@ -282,8 +369,10 @@ function Dashboard({ adminPin }: { adminPin: string }) {
           </div>
         ) : isError ? (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-8 text-center">
-            <p className="text-red-700 font-semibold">Invalid PIN or server error.</p>
-            <p className="text-red-500 text-sm mt-1">Please reload the page and try again.</p>
+            <p className="text-red-700 font-semibold">Unable to load administrator data.</p>
+            <p className="text-red-500 text-sm mt-1">
+              Your session may have expired. Sign out and authenticate again.
+            </p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="bg-white rounded-2xl border border-border/40 p-12 text-center">
@@ -354,7 +443,10 @@ function Dashboard({ adminPin }: { adminPin: string }) {
                   </div>
 
                   {/* Actions */}
-                  {!isVerified && user.paymentStatus !== "rejected" && (
+                  {!isVerified &&
+                    user.paymentStatus !== "rejected" &&
+                    (user.registrationFlow !== "payment_first" ||
+                      user.paymentStatus === "pending") && (
                     <div className="flex gap-2 flex-shrink-0">
                       <Button
                         size="sm"
@@ -376,13 +468,21 @@ function Dashboard({ adminPin }: { adminPin: string }) {
                     </div>
                   )}
 
-                  {isVerified && (
+                  {isVerified && user.profileCompleted && (
                     <div className="flex-shrink-0 text-[#006600] font-semibold text-sm">
                       Profile Live ✓
                     </div>
                   )}
 
-                  {user.paymentStatus === "rejected" && !isVerified && (
+                  {isVerified && !user.profileCompleted && (
+                    <div className="flex-shrink-0 text-amber-700 font-semibold text-sm">
+                      Payment Approved — Profile Incomplete
+                    </div>
+                  )}
+
+                  {user.paymentStatus === "rejected" &&
+                    !isVerified &&
+                    user.registrationFlow !== "payment_first" && (
                     <div className="flex-shrink-0">
                       <Button
                         size="sm"
@@ -404,6 +504,18 @@ function Dashboard({ adminPin }: { adminPin: string }) {
                       🗑 Delete
                     </Button>
                   </div>
+                  {user.needsAccountClaim && (
+                    <div className="flex-shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={claimingUserId !== null}
+                        onClick={() => handleIssueClaim(user.id, user.fullName)}
+                      >
+                        {claimingUserId === user.id ? "…" : "Issue Claim Code"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -419,6 +531,90 @@ function Dashboard({ adminPin }: { adminPin: string }) {
 // ─── Page entry point ─────────────────────────────────────────────────────────
 
 export function AdminPayments() {
-  const [pin, setPin] = useState<string | null>(null);
-  return pin ? <Dashboard adminPin={pin} /> : <PinGate onUnlock={setPin} />;
+  const queryClient = useQueryClient();
+  const [session, setSession] = useState<
+    "checking" | "authenticated" | "unauthenticated" | "error"
+  >("checking");
+  const [sessionError, setSessionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/session", {
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => {
+        if (!active) return;
+        if (response.ok) {
+          setSession("authenticated");
+        } else if (response.status === 401) {
+          setSession("unauthenticated");
+        } else {
+          setSession("error");
+          setSessionError("Unable to verify the administrator session.");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setSession("error");
+        setSessionError("Unable to reach the administrator service.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function signIn(pin: string): Promise<string | null> {
+    try {
+      const response = await fetch("/api/admin/session", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        return result?.error ?? "Administrator sign-in failed.";
+      }
+
+      setSession("authenticated");
+      setSessionError("");
+      return null;
+    } catch {
+      return "Unable to reach the administrator service.";
+    }
+  }
+
+  async function signOut(): Promise<void> {
+    try {
+      const response = await fetch("/api/admin/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        setSessionError("Unable to end the administrator session.");
+        return;
+      }
+
+      queryClient.removeQueries({ queryKey: getGetAdminDashboardQueryKey() });
+      queryClient.removeQueries({ queryKey: getGetAdminRevenueQueryKey() });
+      setSession("unauthenticated");
+    } catch {
+      setSessionError("Unable to reach the administrator service.");
+    }
+  }
+
+  if (session === "checking") {
+    return <div className="p-10 text-center text-muted-foreground">Checking administrator session…</div>;
+  }
+  if (session === "error") {
+    return <div className="p-10 text-center text-red-700">{sessionError}</div>;
+  }
+  if (session === "unauthenticated") {
+    return <PinGate onUnlock={signIn} />;
+  }
+  return <Dashboard onLogout={signOut} />;
 }

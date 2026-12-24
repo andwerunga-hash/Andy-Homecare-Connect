@@ -1,34 +1,52 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import { sql } from "drizzle-orm";
 
 const router: IRouter = Router();
 
 router.get("/stats", async (_req, res): Promise<void> => {
+  const visibleRegistration = or(
+    eq(usersTable.registrationFlow, "legacy"),
+    eq(usersTable.accountStatus, "active"),
+  );
+
   const [totalHousekeepers] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(usersTable)
-    .where(eq(usersTable.role, "housekeeper"));
+    .where(and(eq(usersTable.role, "housekeeper"), visibleRegistration));
 
   const [totalEmployers] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(usersTable)
-    .where(eq(usersTable.role, "employer"));
+    .where(and(eq(usersTable.role, "employer"), visibleRegistration));
 
   const [verifiedHousekeepers] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(usersTable)
-    .where(eq(usersTable.role, "housekeeper") && eq(usersTable.paymentVerified, true));
+    .where(
+      and(
+        eq(usersTable.role, "housekeeper"),
+        eq(usersTable.paymentVerified, true),
+        visibleRegistration,
+      ),
+    );
 
   const [verifiedEmployers] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(usersTable)
-    .where(eq(usersTable.role, "employer") && eq(usersTable.paymentVerified, true));
+    .where(
+      and(
+        eq(usersTable.role, "employer"),
+        eq(usersTable.paymentVerified, true),
+        visibleRegistration,
+      ),
+    );
 
   const counties = await db
     .selectDistinct({ county: usersTable.county })
-    .from(usersTable);
+    .from(usersTable)
+    .where(visibleRegistration);
 
   res.json({
     totalHousekeepers: totalHousekeepers?.count ?? 0,

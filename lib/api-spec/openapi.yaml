@@ -18,6 +18,8 @@ tags:
     description: Platform statistics
   - name: admin
     description: Admin operations
+  - name: auth
+    description: Account authentication and onboarding
 paths:
   /healthz:
     get:
@@ -76,7 +78,8 @@ paths:
     post:
       operationId: createUser
       tags: [users]
-      summary: Register a new user
+      summary: Legacy public registration endpoint
+      deprecated: true
       requestBody:
         required: true
         content:
@@ -84,14 +87,124 @@ paths:
             schema:
               $ref: "#/components/schemas/UserInput"
       responses:
-        "201":
-          description: Created
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          description: Use authenticated account registration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/me/profile:
+    post:
+      operationId: completeMyProfile
+      tags: [users]
+      summary: Complete profile after admin payment approval
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "200":
+          description: Profile completed
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Payment approval required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/register:
+    post:
+      operationId: registerAccount
+      tags: [auth]
+      summary: Create a pending-payment account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountRegistrationInput"
+      responses:
+        "201":
+          description: Account created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
         "400":
-          description: Validation error
+          description: Invalid registration data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Get the signed-in user and onboarding state
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/claim:
+    post:
+      operationId: claimLegacyAccount
+      tags: [auth]
+      summary: Set a password for an administrator-verified legacy profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegacyClaimInput"
+      responses:
+        "200":
+          description: Account claimed without changing profile or payment state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          description: Invalid or expired claim code
           content:
             application/json:
               schema:
@@ -125,6 +238,8 @@ paths:
       operationId: updateUser
       tags: [users]
       summary: Update a user profile
+      security:
+        - sessionCookie: []
       parameters:
         - in: path
           name: id
@@ -178,6 +293,8 @@ paths:
       operationId: listPayments
       tags: [payments]
       summary: List all payments
+      security:
+        - adminSessionCookie: []
       responses:
         "200":
           description: List of payments
@@ -190,7 +307,9 @@ paths:
     post:
       operationId: createPayment
       tags: [payments]
-      summary: Submit Mpesa payment reference for verification
+      summary: Submit the signed-in user's M-PESA reference for manual verification
+      security:
+        - sessionCookie: []
       requestBody:
         required: true
         content:
@@ -215,7 +334,9 @@ paths:
     get:
       operationId: getUserPayment
       tags: [payments]
-      summary: Get payment status for a user
+      summary: Get the signed-in user's payment status
+      security:
+        - sessionCookie: []
       parameters:
         - in: path
           name: userId
@@ -229,6 +350,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Payment"
+        "404":
+          description: No payment found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/me:
+    get:
+      operationId: getMyPayment
+      tags: [payments]
+      summary: Get the signed-in user's latest payment status
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Payment record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: No payment found
           content:
@@ -254,12 +402,8 @@ paths:
       operationId: getAdminDashboard
       tags: [admin]
       summary: Get all users with their payment info for admin review
-      parameters:
-        - in: query
-          name: adminPin
-          required: true
-          schema:
-            type: string
+      security:
+        - adminSessionCookie: []
       responses:
         "200":
           description: List of users with payment info
@@ -281,12 +425,8 @@ paths:
       operationId: getAdminRevenue
       tags: [admin]
       summary: Get verified payment revenue for admin
-      parameters:
-        - in: query
-          name: adminPin
-          required: true
-          schema:
-            type: string
+      security:
+        - adminSessionCookie: []
       responses:
         "200":
           description: Revenue summary
@@ -296,6 +436,96 @@ paths:
                 $ref: "#/components/schemas/AdminRevenue"
         "401":
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/session:
+    post:
+      operationId: createAdminSession
+      tags: [admin]
+      summary: Exchange the administrator PIN for a short-lived session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSessionInput"
+      responses:
+        "200":
+          description: Administrator session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSessionStatus"
+        "401":
+          description: Invalid administrator PIN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many sign-in attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: getAdminSession
+      tags: [admin]
+      summary: Check the current administrator session
+      security:
+        - adminSessionCookie: []
+      responses:
+        "200":
+          description: Administrator session is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSessionStatus"
+        "401":
+          description: No valid administrator session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteAdminSession
+      tags: [admin]
+      summary: End the current administrator session
+      responses:
+        "204":
+          description: Administrator session cookie cleared
+
+  /admin/claim/{userId}:
+    post:
+      operationId: issueLegacyAccountClaim
+      tags: [admin]
+      summary: Issue a one-time claim code for an active legacy profile
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: integer
+      security:
+        - adminSessionCookie: []
+      responses:
+        "200":
+          description: One-time account claim code issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimTokenResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Account is not eligible for claiming
           content:
             application/json:
               schema:
@@ -312,12 +542,8 @@ paths:
           required: true
           schema:
             type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminActionInput"
+      security:
+        - adminSessionCookie: []
       responses:
         "200":
           description: User approved
@@ -349,12 +575,8 @@ paths:
           required: true
           schema:
             type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminActionInput"
+      security:
+        - adminSessionCookie: []
       responses:
         "200":
           description: User rejected
@@ -362,6 +584,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/user/{userId}:
+    delete:
+      operationId: adminDeleteUser
+      tags: [admin]
+      summary: Delete a user and their payment records
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteMemberResponse"
         "401":
           description: Unauthorized
           content:
@@ -393,7 +648,7 @@ components:
 
     User:
       type: object
-      required: [id, fullName, role, county, phone, salaryExpectation, registeredAt, paymentVerified]
+      required: [id, fullName, role, county, phone, salaryExpectation, registeredAt, paymentVerified, registrationFlow, profileCompleted, accountStatus]
       properties:
         id:
           type: integer
@@ -424,13 +679,21 @@ components:
           type: ["string", "null"]
         paymentVerified:
           type: boolean
+        registrationFlow:
+          type: string
+          enum: [legacy, payment_first]
+        profileCompleted:
+          type: boolean
+        accountStatus:
+          type: string
+          enum: [active, pending_payment, pending_profile]
         registeredAt:
           type: string
           format: date-time
 
     UserWithPayment:
       type: object
-      required: [id, fullName, role, county, phone, salaryExpectation, registeredAt, paymentVerified]
+      required: [id, fullName, role, county, phone, salaryExpectation, registeredAt, paymentVerified, registrationFlow, profileCompleted, accountStatus, needsAccountClaim]
       properties:
         id:
           type: integer
@@ -460,6 +723,16 @@ components:
         availability:
           type: ["string", "null"]
         paymentVerified:
+          type: boolean
+        registrationFlow:
+          type: string
+          enum: [legacy, payment_first]
+        profileCompleted:
+          type: boolean
+        accountStatus:
+          type: string
+          enum: [active, pending_payment, pending_profile]
+        needsAccountClaim:
           type: boolean
         registeredAt:
           type: string
@@ -515,6 +788,71 @@ components:
         availability:
           type: string
 
+    AccountRegistrationInput:
+      type: object
+      required: [fullName, role, county, phone, email, password]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+        role:
+          type: string
+          enum: [employer, housekeeper]
+        county:
+          type: string
+          minLength: 2
+        phone:
+          type: string
+          minLength: 10
+        email:
+          type: string
+          pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        password:
+          type: string
+          minLength: 8
+
+    AuthResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+
+    LegacyClaimInput:
+      type: object
+      required: [userId, claimToken, password]
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+        claimToken:
+          type: string
+          pattern: "^[a-fA-F0-9]{64}$"
+        password:
+          type: string
+          minLength: 8
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    ClaimTokenResponse:
+      type: object
+      required: [userId, fullName, claimToken, expiresAt]
+      properties:
+        userId:
+          type: integer
+        fullName:
+          type: string
+        claimToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
     UserUpdate:
       type: object
       properties:
@@ -564,24 +902,37 @@ components:
 
     PaymentInput:
       type: object
-      required: [userId, mpesaCode, amount]
+      required: [mpesaCode]
+      description: User identity and amount are derived from the authenticated account.
       properties:
-        userId:
-          type: integer
         mpesaCode:
           type: string
           minLength: 5
-        amount:
-          type: integer
-          minimum: 100
 
-    AdminActionInput:
+    AdminSessionInput:
       type: object
-      required: [adminPin]
+      required: [pin]
       properties:
-        adminPin:
+        pin:
           type: string
           minLength: 4
+          maxLength: 256
+
+    AdminSessionStatus:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          type: boolean
+
+    DeleteMemberResponse:
+      type: object
+      required: [success, deletedUserId]
+      properties:
+        success:
+          type: boolean
+        deletedUserId:
+          type: integer
 
     AdminRevenue:
       type: object
@@ -609,3 +960,13 @@ components:
           type: integer
         countiesCovered:
           type: integer
+
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: andy_homecare_token
+    adminSessionCookie:
+      type: apiKey
+      in: cookie
+      name: andy_homecare_admin_session
