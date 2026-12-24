@@ -6,9 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface ClaimTokenResponse {
-  userId: number;
-  fullName: string;
-  claimToken: string;
-  expiresAt: Date;
+export interface AdminActionInput {
+  /** @minLength 4 */
+  adminPin: string;
 }
