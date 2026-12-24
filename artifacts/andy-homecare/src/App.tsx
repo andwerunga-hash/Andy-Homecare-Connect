@@ -9,8 +9,6 @@ import { Browse } from '@/pages/browse';
 import { ProfileDetail } from '@/pages/profile';
 import { EditProfile } from '@/pages/profile/edit';
 import { Register } from '@/pages/auth/register';
-import { AccountRegistration } from '@/pages/auth/account-registration';
-import { ClaimAccount } from '@/pages/auth/claim-account';
 import { Login } from '@/pages/auth/login';
 import { Payment } from '@/pages/payment';
 import { AdminPayments } from '@/pages/admin/payments';
@@ -24,10 +22,8 @@ function Router() {
       <Route path="/browse" component={Browse} />
       <Route path="/profile/:id" component={ProfileDetail} />
       <Route path="/edit-profile/:id" component={EditProfile} />
-      <Route path="/register" component={AccountRegistration} />
-      <Route path="/complete-profile" component={Register} />
+      <Route path="/register" component={Register} />
       <Route path="/login" component={Login} />
-      <Route path="/claim-account" component={ClaimAccount} />
       <Route path="/payment" component={Payment} />
       <Route path="/admin/payments" component={AdminPayments} />
       <Route component={NotFound} />
