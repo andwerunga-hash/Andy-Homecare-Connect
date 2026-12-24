@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useCreatePayment, useGetUserPayment, getGetUserPaymentQueryKey } from "@workspace/api-client-react";
+import { useCreatePayment, useGetUser, useGetUserPayment, getGetUserQueryKey, getGetUserPaymentQueryKey } from "@workspace/api-client-react";
 import { Navbar } from "@/components/shared/navbar";
 import { Footer } from "@/components/shared/footer";
 import { Button } from "@/components/ui/button";
@@ -13,74 +13,38 @@ import { Loader2, CheckCircle2, ShieldCheck, Info, Clock } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 
+const PENDING_REGISTRATION_KEY = "andy_pending_registration_user_id";
+
 const formSchema = z.object({
   mpesaCode: z.string().min(5, "Mpesa code is too short").regex(/^[A-Z0-9]+$/, "Invalid Mpesa code format"),
 });
 
-type SessionUser = {
-  id: number;
-  role: "employer" | "housekeeper";
-  accountStatus: string;
-  registrationFlow: string;
-  paymentVerified: boolean;
-};
-
 export function Payment() {
-  const [, setLocation] = useLocation();
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState("");
+  const [location] = useLocation();
+  const searchParams = new URLSearchParams(window.location.search);
+  const queryUserId = parseInt(searchParams.get("userId") || "0", 10);
+  const storedUserId = parseInt(
+    window.localStorage.getItem(PENDING_REGISTRATION_KEY) || "0",
+    10,
+  );
+  const userId = queryUserId || storedUserId;
+  
   const [isSuccess, setIsSuccess] = useState(false);
-  const [submittedCode, setSubmittedCode] = useState("");
   const createPayment = useCreatePayment();
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/auth/me", { credentials: "include" })
-      .then(async (response) => {
-        if (response.status === 401) {
-          setLocation("/login");
-          return null;
-        }
-        if (!response.ok) throw new Error("Unable to check your account.");
-        return (await response.json()) as { user: SessionUser };
-      })
-      .then((result) => {
-        if (!cancelled && result) setUser(result.user);
-      })
-      .catch((requestError: unknown) => {
-        if (!cancelled) {
-          setAuthError(
-            requestError instanceof Error
-              ? requestError.message
-              : "Unable to check your account.",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsAuthLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [setLocation]);
-
+  const { data: user } = useGetUser(userId, { query: { queryKey: getGetUserQueryKey(userId), enabled: !!userId } });
+  
   const requiredAmount = user?.role === "housekeeper" ? 100 : 500;
-
-  const { data: existingPayment, isLoading: isPaymentLoading } = useGetUserPayment(user?.id ?? 0, {
-    query: {
-      queryKey: getGetUserPaymentQueryKey(user?.id ?? 0),
-      enabled: !!user?.id && user.registrationFlow === "payment_first" && !isSuccess,
-      retry: false,
-      refetchInterval: 10000,
-    },
+  
+  // Checking existing payment
+  const { data: existingPayment, isLoading: isPaymentLoading } = useGetUserPayment(userId, { 
+    query: { queryKey: getGetUserPaymentQueryKey(userId), enabled: !!userId && !isSuccess, retry: false } 
   });
 
   useEffect(() => {
     if (existingPayment?.status === "verified") {
-      setLocation("/complete-profile");
+      window.localStorage.removeItem(PENDING_REGISTRATION_KEY);
     }
-  }, [existingPayment?.status, setLocation]);
+  }, [existingPayment?.status]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -90,104 +54,34 @@ export function Payment() {
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
-    if (!user) return;
     createPayment.mutate(
-      {
-        data: {
-          mpesaCode: values.mpesaCode.toUpperCase(),
-        },
+      { 
+        data: { 
+          userId, 
+          mpesaCode: values.mpesaCode.toUpperCase(), 
+          amount: requiredAmount 
+        } 
       },
       {
         onSuccess: () => {
-          setSubmittedCode(values.mpesaCode.toUpperCase());
           setIsSuccess(true);
         },
       }
     );
   };
 
-  if (isAuthLoading || (!!user && isPaymentLoading)) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
-        <Navbar />
-        <main className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (!user) {
+  if (!userId) {
     return (
       <div className="min-h-screen flex flex-col bg-muted/20">
         <Navbar />
         <main className="flex-1 container mx-auto px-4 py-20 text-center">
           <Info className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-          <h1 className="text-2xl font-bold mb-2">Sign-in required</h1>
-          <p className="text-muted-foreground mb-8">
-            {authError || "Please sign in to continue with your payment."}
-          </p>
-          <Link href="/login">
-            <Button>Member Login</Button>
+          <h1 className="text-2xl font-bold mb-2">Invalid Session</h1>
+          <p className="text-muted-foreground mb-8">Please register or log in first.</p>
+          <Link href="/register">
+            <Button>Register</Button>
           </Link>
         </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (user.registrationFlow !== "payment_first" || user.accountStatus === "active") {
-    return (
-      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
-        <Navbar />
-        <main className="flex-1 container mx-auto px-4 py-20 text-center">
-          <h1 className="mb-3 text-2xl font-bold">No payment is required</h1>
-          <p className="mb-8 text-muted-foreground">
-            Existing accounts keep their current payment and profile status.
-          </p>
-          <Link href={`/profile/${user.id}`}>
-            <Button>Go to Profile</Button>
-          </Link>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (user.accountStatus === "pending_profile" || user.paymentVerified) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
-        <Navbar />
-        <main className="flex-1 container mx-auto px-4 py-20 text-center">
-          <CheckCircle2 className="mx-auto mb-4 h-16 w-16 text-primary" />
-          <h1 className="mb-3 text-2xl font-bold">Payment approved</h1>
-          <p className="mb-8 text-muted-foreground">
-            Continue to complete your profile registration.
-          </p>
-          <Link href="/complete-profile">
-            <Button>Complete Profile</Button>
-          </Link>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (user.accountStatus !== "pending_payment") {
-    return (
-      <div className="min-h-[100dvh] flex flex-col bg-muted/20">
-        <Navbar />
-        <main className="flex-1 container mx-auto px-4 py-20 text-center">
-          <Alert variant="destructive" className="mx-auto max-w-lg">
-            <AlertTitle>Account unavailable</AlertTitle>
-            <AlertDescription>
-              Your account cannot submit a registration payment. Contact support
-              for assistance.
-            </AlertDescription>
-          </Alert>
-        </main>
-        <Footer />
       </div>
     );
   }
@@ -199,41 +93,33 @@ export function Payment() {
       <main className="flex-1 container mx-auto px-4 py-12 flex items-center justify-center">
         <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-10 shadow-sm border border-border/50 relative overflow-hidden">
           
-          {isSuccess || existingPayment?.status === "pending" ? (
+          {isSuccess || existingPayment ? (
             <div className="text-center py-8 animate-in zoom-in-95 duration-500">
-              <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 bg-yellow-100 text-yellow-600">
-                <Clock className="w-10 h-10" />
+              <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 ${existingPayment?.status === 'verified' ? 'bg-green-100 text-primary' : 'bg-yellow-100 text-yellow-600'}`}>
+                {existingPayment?.status === 'verified' ? <CheckCircle2 className="w-10 h-10" /> : <Clock className="w-10 h-10" />}
               </div>
               <h1 className="text-2xl font-bold text-foreground mb-3">
-                Verification Pending
+                {existingPayment?.status === 'verified' ? 'Payment Verified' : 'Verification Pending'}
               </h1>
               
               <div className="mb-6 flex justify-center">
                 <Badge variant="outline" className="font-mono text-sm px-3 py-1">
-                  M-PESA: {submittedCode || existingPayment?.mpesaCode || form.getValues().mpesaCode}
+                  Mpesa: {existingPayment?.mpesaCode || form.getValues().mpesaCode}
                 </Badge>
               </div>
 
               <p className="text-muted-foreground mb-8 leading-relaxed">
-                Thank you! We have received your M-PESA code. Our team will
-                verify the payment manually. Once approved, you can complete
-                your profile.
+                {existingPayment?.status === 'verified' 
+                  ? "Your payment has been successfully verified! Your contact information is now unlocked on your profile."
+                  : "Thank you! We have received your Mpesa code. Our team will verify the payment within 24 hours. Once verified, your profile will be unlocked and visible to everyone."}
               </p>
               
-              <Link href="/complete-profile">
-                <Button size="lg" className="w-full rounded-full font-bold">Check Profile Registration</Button>
+              <Link href={`/profile/${userId}`}>
+                <Button size="lg" className="w-full rounded-full font-bold">Go to Profile</Button>
               </Link>
             </div>
           ) : (
             <>
-              {existingPayment?.status === "rejected" && (
-                <Alert variant="destructive" className="mb-6">
-                  <AlertTitle>Payment rejected</AlertTitle>
-                  <AlertDescription>
-                    Submit a new M-PESA transaction code to request another manual review.
-                  </AlertDescription>
-                </Alert>
-              )}
               <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-primary to-accent"></div>
               
               <div className="text-center mb-8">

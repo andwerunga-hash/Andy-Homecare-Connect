@@ -6,6 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface MessageResponse {
-  message: string;
-}
+export type GetAdminDashboardParams = {
+adminPin: string;
+};

@@ -42,17 +42,13 @@ export const ListUsersResponseItem = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
 })
 export const ListUsersResponse = zod.array(ListUsersResponseItem)
 
 
 /**
- * @deprecated
- * @summary Legacy public registration endpoint
+ * @summary Register a new user
  */
 export const createUserBodyFullNameMin = 2;
 
@@ -84,43 +80,7 @@ export const CreateUserBody = zod.object({
   "availability": zod.string().optional()
 })
 
-export const CreateUserResponse = zod.void()
-
-
-/**
- * @summary Complete profile after admin payment approval
- */
-export const completeMyProfileBodyFullNameMin = 2;
-
-export const completeMyProfileBodyCountyMin = 2;
-
-export const completeMyProfileBodyConstituencyMin = 2;
-
-export const completeMyProfileBodyWardMin = 2;
-
-export const completeMyProfileBodyPhoneMin = 10;
-
-
-
-
-export const CompleteMyProfileBody = zod.object({
-  "fullName": zod.string().min(completeMyProfileBodyFullNameMin),
-  "role": zod.enum(['employer', 'housekeeper']),
-  "county": zod.string().min(completeMyProfileBodyCountyMin),
-  "constituency": zod.string().min(completeMyProfileBodyConstituencyMin),
-  "ward": zod.string().min(completeMyProfileBodyWardMin),
-  "phone": zod.string().min(completeMyProfileBodyPhoneMin),
-  "email": zod.string().optional(),
-  "bio": zod.string().optional(),
-  "photoUrl": zod.string().optional(),
-  "salaryExpectation": zod.number().min(1),
-  "skills": zod.string().optional(),
-  "experience": zod.string().optional(),
-  "languages": zod.string().optional(),
-  "availability": zod.string().optional()
-})
-
-export const CompleteMyProfileResponse = zod.object({
+export const CreateUserResponse = zod.object({
   "id": zod.number(),
   "fullName": zod.string(),
   "role": zod.enum(['employer', 'housekeeper']),
@@ -135,104 +95,7 @@ export const CompleteMyProfileResponse = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
-})
-
-
-/**
- * @summary Create a pending-payment account
- */
-export const registerAccountBodyFullNameMin = 2;
-
-export const registerAccountBodyCountyMin = 2;
-
-export const registerAccountBodyPhoneMin = 10;
-
-export const registerAccountBodyEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
-export const registerAccountBodyPasswordMin = 8;
-
-
-
-export const RegisterAccountBody = zod.object({
-  "fullName": zod.string().min(registerAccountBodyFullNameMin),
-  "role": zod.enum(['employer', 'housekeeper']),
-  "county": zod.string().min(registerAccountBodyCountyMin),
-  "phone": zod.string().min(registerAccountBodyPhoneMin),
-  "email": zod.string().regex(registerAccountBodyEmailRegExp),
-  "password": zod.string().min(registerAccountBodyPasswordMin)
-})
-
-export const RegisterAccountResponse = zod.object({
-  "user": zod.object({
-  "id": zod.number(),
-  "fullName": zod.string(),
-  "role": zod.enum(['employer', 'housekeeper']),
-  "county": zod.string(),
-  "phone": zod.string(),
-  "email": zod.string().nullish(),
-  "bio": zod.string().nullish(),
-  "photoUrl": zod.string().nullish(),
-  "salaryExpectation": zod.number(),
-  "skills": zod.string().nullish(),
-  "experience": zod.string().nullish(),
-  "languages": zod.string().nullish(),
-  "availability": zod.string().nullish(),
-  "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
-  "registeredAt": zod.coerce.date()
-})
-})
-
-
-/**
- * @summary Get the signed-in user and onboarding state
- */
-export const GetCurrentUserResponse = zod.object({
-  "user": zod.object({
-  "id": zod.number(),
-  "fullName": zod.string(),
-  "role": zod.enum(['employer', 'housekeeper']),
-  "county": zod.string(),
-  "phone": zod.string(),
-  "email": zod.string().nullish(),
-  "bio": zod.string().nullish(),
-  "photoUrl": zod.string().nullish(),
-  "salaryExpectation": zod.number(),
-  "skills": zod.string().nullish(),
-  "experience": zod.string().nullish(),
-  "languages": zod.string().nullish(),
-  "availability": zod.string().nullish(),
-  "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
-  "registeredAt": zod.coerce.date()
-})
-})
-
-
-/**
- * @summary Set a password for an administrator-verified legacy profile
- */
-
-export const claimLegacyAccountBodyClaimTokenRegExp = new RegExp('^[a-fA-F0-9]{64}$');
-export const claimLegacyAccountBodyPasswordMin = 8;
-
-
-
-export const ClaimLegacyAccountBody = zod.object({
-  "userId": zod.number().min(1),
-  "claimToken": zod.string().regex(claimLegacyAccountBodyClaimTokenRegExp),
-  "password": zod.string().min(claimLegacyAccountBodyPasswordMin)
-})
-
-export const ClaimLegacyAccountResponse = zod.object({
-  "message": zod.string()
 })
 
 
@@ -258,9 +121,6 @@ export const GetUserResponse = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
 })
 
@@ -306,9 +166,6 @@ export const UpdateUserResponse = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
 })
 
@@ -335,9 +192,6 @@ export const GetFeaturedUsersResponseItem = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
 })
 export const GetFeaturedUsersResponse = zod.array(GetFeaturedUsersResponseItem)
@@ -358,15 +212,19 @@ export const ListPaymentsResponse = zod.array(ListPaymentsResponseItem)
 
 
 /**
- * @summary Submit the signed-in user's M-PESA reference for manual verification
+ * @summary Submit Mpesa payment reference for verification
  */
 export const createPaymentBodyMpesaCodeMin = 5;
+
+export const createPaymentBodyAmountMin = 100;
 
 
 
 export const CreatePaymentBody = zod.object({
-  "mpesaCode": zod.string().min(createPaymentBodyMpesaCodeMin)
-}).describe('User identity and amount are derived from the authenticated account.')
+  "userId": zod.number(),
+  "mpesaCode": zod.string().min(createPaymentBodyMpesaCodeMin),
+  "amount": zod.number().min(createPaymentBodyAmountMin)
+})
 
 export const CreatePaymentResponse = zod.object({
   "id": zod.number(),
@@ -379,26 +237,13 @@ export const CreatePaymentResponse = zod.object({
 
 
 /**
- * @summary Get the signed-in user's payment status
+ * @summary Get payment status for a user
  */
 export const GetUserPaymentParams = zod.object({
   "userId": zod.coerce.number()
 })
 
 export const GetUserPaymentResponse = zod.object({
-  "id": zod.number(),
-  "userId": zod.number(),
-  "mpesaCode": zod.string(),
-  "amount": zod.number(),
-  "status": zod.enum(['pending', 'verified', 'rejected']),
-  "submittedAt": zod.coerce.date()
-})
-
-
-/**
- * @summary Get the signed-in user's latest payment status
- */
-export const GetMyPaymentResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "mpesaCode": zod.string(),
@@ -423,6 +268,10 @@ export const GetPlatformStatsResponse = zod.object({
 /**
  * @summary Get all users with their payment info for admin review
  */
+export const GetAdminDashboardQueryParams = zod.object({
+  "adminPin": zod.coerce.string()
+})
+
 export const GetAdminDashboardResponseItem = zod.object({
   "id": zod.number(),
   "fullName": zod.string(),
@@ -438,10 +287,6 @@ export const GetAdminDashboardResponseItem = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
-  "needsAccountClaim": zod.boolean(),
   "registeredAt": zod.coerce.date(),
   "paymentId": zod.number().nullish(),
   "mpesaCode": zod.string().nullish(),
@@ -455,6 +300,10 @@ export const GetAdminDashboardResponse = zod.array(GetAdminDashboardResponseItem
 /**
  * @summary Get verified payment revenue for admin
  */
+export const GetAdminRevenueQueryParams = zod.object({
+  "adminPin": zod.coerce.string()
+})
+
 export const GetAdminRevenueResponse = zod.object({
   "totalRevenue": zod.number(),
   "approvedProfiles": zod.number(),
@@ -463,56 +312,18 @@ export const GetAdminRevenueResponse = zod.object({
 
 
 /**
- * @summary Exchange the administrator PIN for a short-lived session
- */
-export const createAdminSessionBodyPinMin = 4;
-export const createAdminSessionBodyPinMax = 256;
-
-
-
-export const CreateAdminSessionBody = zod.object({
-  "pin": zod.string().min(createAdminSessionBodyPinMin).max(createAdminSessionBodyPinMax)
-})
-
-export const CreateAdminSessionResponse = zod.object({
-  "authenticated": zod.boolean()
-})
-
-
-/**
- * @summary Check the current administrator session
- */
-export const GetAdminSessionResponse = zod.object({
-  "authenticated": zod.boolean()
-})
-
-
-/**
- * @summary End the current administrator session
- */
-export const DeleteAdminSessionResponse = zod.void()
-
-
-/**
- * @summary Issue a one-time claim code for an active legacy profile
- */
-export const IssueLegacyAccountClaimParams = zod.object({
-  "userId": zod.coerce.number()
-})
-
-export const IssueLegacyAccountClaimResponse = zod.object({
-  "userId": zod.number(),
-  "fullName": zod.string(),
-  "claimToken": zod.string(),
-  "expiresAt": zod.coerce.date()
-})
-
-
-/**
  * @summary Approve a user profile after verifying payment
  */
 export const AdminApproveUserParams = zod.object({
   "userId": zod.coerce.number()
+})
+
+export const adminApproveUserBodyAdminPinMin = 4;
+
+
+
+export const AdminApproveUserBody = zod.object({
+  "adminPin": zod.string().min(adminApproveUserBodyAdminPinMin)
 })
 
 export const AdminApproveUserResponse = zod.object({
@@ -530,9 +341,6 @@ export const AdminApproveUserResponse = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
 })
 
@@ -542,6 +350,14 @@ export const AdminApproveUserResponse = zod.object({
  */
 export const AdminRejectUserParams = zod.object({
   "userId": zod.coerce.number()
+})
+
+export const adminRejectUserBodyAdminPinMin = 4;
+
+
+
+export const AdminRejectUserBody = zod.object({
+  "adminPin": zod.string().min(adminRejectUserBodyAdminPinMin)
 })
 
 export const AdminRejectUserResponse = zod.object({
@@ -559,23 +375,7 @@ export const AdminRejectUserResponse = zod.object({
   "languages": zod.string().nullish(),
   "availability": zod.string().nullish(),
   "paymentVerified": zod.boolean(),
-  "registrationFlow": zod.enum(['legacy', 'payment_first']),
-  "profileCompleted": zod.boolean(),
-  "accountStatus": zod.enum(['active', 'pending_payment', 'pending_profile']),
   "registeredAt": zod.coerce.date()
-})
-
-
-/**
- * @summary Delete a user and their payment records
- */
-export const AdminDeleteUserParams = zod.object({
-  "userId": zod.coerce.number()
-})
-
-export const AdminDeleteUserResponse = zod.object({
-  "success": zod.boolean(),
-  "deletedUserId": zod.number()
 })
 
 

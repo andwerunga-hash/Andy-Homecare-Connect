@@ -151,6 +151,11 @@ export function ProfileDetail() {
                   <p className="text-sm font-medium text-muted-foreground mb-4">
                     Contact information is hidden until this profile is verified.
                   </p>
+                  {!user.paymentVerified && (
+                    <Link href={`/payment?userId=${user.id}`}>
+                      <Button className="w-full font-bold bg-primary text-primary-foreground">Verify Now to Unlock</Button>
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
