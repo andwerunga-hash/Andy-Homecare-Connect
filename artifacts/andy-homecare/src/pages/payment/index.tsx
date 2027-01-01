@@ -247,27 +247,31 @@ export function Payment() {
               </div>
 
               <div className="bg-[#FAF8F5] border border-primary/20 rounded-2xl p-6 mb-8">
-                <h3 className="font-bold text-lg mb-4 text-center">Mpesa Instructions</h3>
+                <h3 className="font-bold text-lg mb-4 text-center">M-PESA Buy Goods Instructions</h3>
+                <div className="rounded-xl border border-primary/20 bg-white p-4 text-center mb-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Andy Homecare Connect Till Number</p>
+                  <p className="text-3xl font-extrabold tracking-wider text-primary">3785322</p>
+                </div>
                 <ol className="space-y-4 text-sm font-medium">
                   <li className="flex gap-3">
                     <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">1</span>
-                    <p>Go to M-PESA menu and select <strong>Lipa na M-PESA</strong></p>
+                    <p>Open M-PESA and select <strong>Lipa na M-PESA</strong>.</p>
                   </li>
                   <li className="flex gap-3">
                     <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">2</span>
-                    <p>Select <strong>Pay Bill</strong></p>
+                    <p>Select <strong>Buy Goods and Services</strong>.</p>
                   </li>
                   <li className="flex gap-3">
                     <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">3</span>
-                    <p>Enter Business Number: <strong className="text-lg bg-white px-2 py-0.5 rounded border">542542</strong></p>
+                    <p>Enter Till Number: <strong className="text-lg bg-white px-2 py-0.5 rounded border">3785322</strong>.</p>
                   </li>
                   <li className="flex gap-3">
                     <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">4</span>
-                    <p>Enter Account Number: <strong className="text-lg bg-white px-2 py-0.5 rounded border">22703</strong></p>
+                    <p>Enter Amount: <strong>Ksh {requiredAmount}</strong>, confirm the recipient details and enter your M-PESA PIN.</p>
                   </li>
                   <li className="flex gap-3">
                     <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">5</span>
-                    <p>Enter Amount: <strong>Ksh {requiredAmount}</strong> and your PIN</p>
+                    <p>After payment, enter the M-PESA transaction code below for verification.</p>
                   </li>
                 </ol>
               </div>
