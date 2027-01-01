@@ -33,13 +33,13 @@ function darajaConfig() {
   const baseUrl = environment === "production"
     ? "https://api.safaricom.co.ke"
     : "https://sandbox.safaricom.co.ke";
-  const shortcode = process.env.MPESA_SHORTCODE || "3785322";
+  const shortcode = process.env.MPESA_SHORTCODE;
   const passkey = process.env.MPESA_PASSKEY;
   const consumerKey = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const callbackUrl = process.env.MPESA_CALLBACK_URL;
   if (!["sandbox", "production"].includes(environment) ||
-      !passkey || !consumerKey || !consumerSecret || !callbackUrl) {
+      !shortcode || !passkey || !consumerKey || !consumerSecret || !callbackUrl) {
     return null;
   }
   try {
