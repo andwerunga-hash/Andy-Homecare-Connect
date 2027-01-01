@@ -83,7 +83,7 @@ router.get("/admin/dashboard", requireAdminSession, async (_req, res): Promise<v
         u.accountStatus === "active" &&
         u.passwordHash === null,
       paymentId: payment?.id ?? null,
-      mpesaCode: payment?.mpesaCode ?? null,
+      mpesaCode: payment?.mpesaReceiptNumber ?? payment?.mpesaCode ?? null,
       paymentAmount: payment?.amount ?? null,
       paymentStatus: payment?.status ?? null,
       paymentSubmittedAt: payment?.submittedAt?.toISOString() ?? null,
