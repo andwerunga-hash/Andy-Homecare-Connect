@@ -33,13 +33,17 @@ function darajaConfig() {
   const baseUrl = environment === "production"
     ? "https://api.safaricom.co.ke"
     : "https://sandbox.safaricom.co.ke";
+  // For production Buy Goods STK, Safaricom requires the Go-Live
+  // head-office/store shortcode in BusinessShortCode and the actual Till
+  // number in PartyB. Sandbox continues to use its single test shortcode.
   const shortcode = process.env.MPESA_SHORTCODE;
+  const tillNumber = environment === "production" ? process.env.MPESA_TILL_NUMBER : shortcode;
   const passkey = process.env.MPESA_PASSKEY;
   const consumerKey = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const callbackUrl = process.env.MPESA_CALLBACK_URL;
   if (!["sandbox", "production"].includes(environment) ||
-      !shortcode || !passkey || !consumerKey || !consumerSecret || !callbackUrl) {
+      !shortcode || !tillNumber || !passkey || !consumerKey || !consumerSecret || !callbackUrl) {
     return null;
   }
   try {
@@ -48,7 +52,7 @@ function darajaConfig() {
   } catch {
     return null;
   }
-  return { baseUrl, shortcode, passkey, consumerKey, consumerSecret, callbackUrl };
+  return { baseUrl, shortcode, tillNumber, passkey, consumerKey, consumerSecret, callbackUrl };
 }
 
 async function getDarajaAccessToken(config: NonNullable<ReturnType<typeof darajaConfig>>) {
@@ -352,10 +356,10 @@ router.post("/payments/stk", requireSameOrigin, requireAuth, async (req, res): P
         BusinessShortCode: config.shortcode,
         Password: password,
         Timestamp: timestamp,
-        TransactionType: config.baseUrl.includes("sandbox") ? "CustomerPayBillOnline" : (process.env.MPESA_TRANSACTION_TYPE || "CustomerBuyGoodsOnline"),
+        TransactionType: config.baseUrl.includes("sandbox") ? "CustomerPayBillOnline" : "CustomerBuyGoodsOnline",
         Amount: result.amount,
         PartyA: result.phone,
-        PartyB: config.shortcode,
+        PartyB: config.tillNumber,
         PhoneNumber: result.phone,
         CallBackURL: config.callbackUrl,
         AccountReference: "AndyHomecare",
