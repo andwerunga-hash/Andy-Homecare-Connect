@@ -352,7 +352,7 @@ router.post("/payments/stk", requireSameOrigin, requireAuth, async (req, res): P
         BusinessShortCode: config.shortcode,
         Password: password,
         Timestamp: timestamp,
-        TransactionType: process.env.MPESA_TRANSACTION_TYPE || "CustomerBuyGoodsOnline",
+        TransactionType: config.baseUrl.includes("sandbox") ? "CustomerPayBillOnline" : (process.env.MPESA_TRANSACTION_TYPE || "CustomerBuyGoodsOnline"),
         Amount: result.amount,
         PartyA: result.phone,
         PartyB: config.shortcode,
