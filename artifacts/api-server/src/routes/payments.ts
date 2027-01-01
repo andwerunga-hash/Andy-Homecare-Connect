@@ -57,7 +57,13 @@ async function getDarajaAccessToken(config: NonNullable<ReturnType<typeof daraja
     `${config.baseUrl}/oauth/v1/generate?grant_type=client_credentials`,
     { headers: { Authorization: `Basic ${credentials}` } },
   );
-  const data = await response.json() as DarajaTokenResponse;
+  const responseText = await response.text();
+  let data: DarajaTokenResponse = {};
+  try {
+    data = responseText ? JSON.parse(responseText) as DarajaTokenResponse : {};
+  } catch {
+    throw new Error(`Daraja authentication returned an invalid response (HTTP ${response.status}).`);
+  }
   if (!response.ok || !data.access_token) {
     throw new Error("Unable to authenticate with M-PESA. Check Daraja credentials and environment.");
   }
@@ -356,14 +362,28 @@ router.post("/payments/stk", requireSameOrigin, requireAuth, async (req, res): P
         TransactionDesc: "Andy Homecare registration",
       }),
     });
-    const data = await response.json() as DarajaStkResponse;
-    if (!response.ok || data.ResponseCode !== "0" ||
-        !data.CheckoutRequestID || !data.MerchantRequestID) {
+    const responseText = await response.text();
+    let data: DarajaStkResponse = {};
+    try {
+      data = responseText ? JSON.parse(responseText) as DarajaStkResponse : {};
+    } catch {
+      const description = `Safaricom returned an invalid response (HTTP ${response.status}).`;
       await db.update(paymentsTable).set({
         status: "rejected",
-        resultDescription: (data.errorMessage || data.ResponseDescription || "STK request was not accepted.").slice(0, 500),
+        resultDescription: description,
       }).where(eq(paymentsTable.id, result.payment.id));
-      res.status(502).json({ error: data.errorMessage || data.ResponseDescription || "Safaricom could not start the STK request." });
+      res.status(502).json({ error: description });
+      return;
+    }
+    if (!response.ok || data.ResponseCode !== "0" ||
+        !data.CheckoutRequestID || !data.MerchantRequestID) {
+      const description = (data.errorMessage || data.ResponseDescription ||
+        `Safaricom did not accept the STK request (HTTP ${response.status}).`).slice(0, 500);
+      await db.update(paymentsTable).set({
+        status: "rejected",
+        resultDescription: description,
+      }).where(eq(paymentsTable.id, result.payment.id));
+      res.status(502).json({ error: description });
       return;
     }
 
