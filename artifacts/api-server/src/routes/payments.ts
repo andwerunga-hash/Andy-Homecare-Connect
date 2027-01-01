@@ -330,12 +330,14 @@ router.post("/payments/stk", requireSameOrigin, requireAuth, async (req, res): P
 
   try {
     const token = await getDarajaAccessToken(config);
-    const timestamp = new Date().toLocaleString("en-GB", {
+    const timestampParts = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Africa/Nairobi",
       year: "numeric", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit",
       hourCycle: "h23",
-    }).replace(/\\D/g, "");
+    }).formatToParts(new Date());
+    const timestampValues = Object.fromEntries(timestampParts.map((part) => [part.type, part.value]));
+    const timestamp = `${timestampValues.year}${timestampValues.month}${timestampValues.day}${timestampValues.hour}${timestampValues.minute}${timestampValues.second}`;
     const password = Buffer.from(`${config.shortcode}${config.passkey}${timestamp}`).toString("base64");
     const response = await fetch(`${config.baseUrl}/mpesa/stkpush/v1/processrequest`, {
       method: "POST",
