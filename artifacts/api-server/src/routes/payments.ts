@@ -22,10 +22,10 @@ type DarajaStkResponse = {
 
 function normalizeKenyanPhone(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
-  let digits = String(value).replace(/[\\s+()-]/g, "");
-  if (/^0[17]\\d{8}$/.test(digits)) digits = `254${digits.slice(1)}`;
-  if (/^[17]\\d{8}$/.test(digits)) digits = `254${digits}`;
-  return /^254[17]\\d{8}$/.test(digits) ? digits : null;
+  let digits = String(value).replace(/[\s+()-]/g, "");
+  if (/^0[17]\d{8}$/.test(digits)) digits = `254${digits.slice(1)}`;
+  if (/^[17]\d{8}$/.test(digits)) digits = `254${digits}`;
+  return /^254[17]\d{8}$/.test(digits) ? digits : null;
 }
 
 function darajaConfig() {
