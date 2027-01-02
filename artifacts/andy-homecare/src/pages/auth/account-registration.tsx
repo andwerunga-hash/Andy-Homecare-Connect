@@ -51,7 +51,8 @@ export function AccountRegistration() {
       if(cancelled||!data) return;
       const current=data.user;
       if(current.registrationFlow==="payment_first" && current.accountStatus==="pending_payment") {
-        setUser(current);\n        setPhoneNumber(current.phone || "");
+        setUser(current);
+        setPhoneNumber(current.phone || "");
       } else if(current.registrationFlow==="payment_first" && current.accountStatus==="pending_profile") {
         setLocation("/complete-profile");
       } else if(current.accountStatus==="active") setLocation("/");
