@@ -26,6 +26,7 @@ type PaymentStatus = {
   mpesaCode?: string | null;
   resultDescription?: string | null;
   phoneNumber?: string | null;
+  amount?: number;
 };
 
 export function Payment() {
@@ -67,17 +68,14 @@ export function Payment() {
       queryKey: getGetUserPaymentQueryKey(user?.id ?? 0),
       enabled: !!user?.id && user.registrationFlow === "payment_first",
       retry: false,
-      refetchInterval: 5000,
+      refetchInterval: 2000,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
     },
   });
   const payment = existingPayment as PaymentStatus | undefined;
   const requiredAmount = user?.role === "housekeeper" ? 100 : 500;
 
-  useEffect(() => {
-    if (payment?.status === "verified" || user?.paymentVerified) {
-      setLocation("/complete-profile");
-    }
-  }, [payment?.status, user?.paymentVerified, setLocation]);
 
   async function startPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,6 +121,7 @@ export function Payment() {
   }
 
   const paymentAwaiting = payment?.status === "pending";
+  const paymentConfirmed = payment?.paymentConfirmed === true;
   const paymentFailed = payment?.status === "rejected";
 
   return (
@@ -133,12 +132,18 @@ export function Payment() {
           <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-primary to-accent" />
           {paymentAwaiting ? (
             <div className="text-center py-8">
-              <Clock className="w-16 h-16 mx-auto mb-5 text-yellow-600" />
-              <h1 className="text-2xl font-bold mb-3">Payment awaiting verification</h1>
+              {paymentConfirmed ? (
+                <CheckCircle2 className="w-16 h-16 mx-auto mb-5 text-green-600" />
+              ) : (
+                <Clock className="w-16 h-16 mx-auto mb-5 text-yellow-600" />
+              )}
+              <h1 className="text-2xl font-bold mb-3">{paymentConfirmed ? "Payment received successfully" : "Waiting for M-PESA confirmation"}</h1>
               <Badge variant="outline" className="mb-5">KSh {payment?.amount ?? requiredAmount}</Badge>
-              <p className="text-muted-foreground mb-4">If you have entered your M-PESA PIN, please wait while Safaricom confirms the transaction. This page checks for updates automatically.</p>
-              {payment?.mpesaReceiptNumber && <p className="font-mono text-sm mb-3">Receipt: {payment.mpesaReceiptNumber}</p>}
-              {payment?.resultDescription && <p className="text-xs text-muted-foreground">{payment.resultDescription}</p>}
+              <p className="text-muted-foreground mb-4">{paymentConfirmed ? "Safaricom has confirmed your payment. Your registration is now awaiting administrator review. You do not need to pay again." : "Approve the M-PESA prompt on your phone. This page will update automatically when Safaricom confirms the transaction."}</p>
+              {(payment?.mpesaReceiptNumber || payment?.mpesaCode) && <p className="font-mono text-sm mb-3">Receipt: {payment.mpesaReceiptNumber || payment.mpesaCode}</p>}
+              {!paymentConfirmed && payment?.resultDescription && <p className="text-xs text-muted-foreground">{payment.resultDescription}</p>}
+              {paymentConfirmed && <p className="mt-3 text-sm font-medium text-green-700">Your account and password are safe. Profile visibility remains subject to administrator approval.</p>}
+              {paymentConfirmed && <Button className="w-full mt-5" onClick={() => setLocation("/")}>Return to Home</Button>}
               {payment?.paymentMethod === "manual" && <p className="text-sm text-muted-foreground mt-3">A payment code was previously submitted and is awaiting administrator review.</p>}
               <Button variant="outline" className="w-full mt-6" onClick={() => queryClient.invalidateQueries({ queryKey: getGetUserPaymentQueryKey(user.id) })}>Refresh payment status</Button>
             </div>
