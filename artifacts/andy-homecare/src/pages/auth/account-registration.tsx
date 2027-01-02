@@ -20,7 +20,7 @@ type FormValues = {
   phone: string; email: string; password: string; bio: string; salaryExpectation: string;
   skills: string; experience: string; languages: string; availability: string;
 };
-type SessionResponse = { user: { id:number; role:Role; registrationFlow:string; accountStatus:string; paymentVerified:boolean } };
+type SessionResponse = { user: { id:number; role:Role; phone:string; registrationFlow:string; accountStatus:string; paymentVerified:boolean } };
 type PaymentStatus = { status?:string; paymentConfirmed?:boolean; paymentMethod?:string; mpesaReceiptNumber?:string|null; mpesaCode?:string|null; resultDescription?:string|null; amount?:number };
 
 const emptyValues: FormValues = {
@@ -51,7 +51,7 @@ export function AccountRegistration() {
       if(cancelled||!data) return;
       const current=data.user;
       if(current.registrationFlow==="payment_first" && current.accountStatus==="pending_payment") {
-        setUser(current);
+        setUser(current);\n        setPhoneNumber(current.phone || "");
       } else if(current.registrationFlow==="payment_first" && current.accountStatus==="pending_profile") {
         setLocation("/complete-profile");
       } else if(current.accountStatus==="active") setLocation("/");
