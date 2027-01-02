@@ -25,7 +25,10 @@ function createToken(userId: number) {
 
 router.post("/auth/register", requireSameOrigin, async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone, password, role, county, constituency, ward } = req.body ?? {};
+    const {
+      fullName, email, phone, password, role, county, constituency, ward,
+      bio, salaryExpectation, skills, experience, languages, availability,
+    } = req.body ?? {};
 
     if (!JWT_SECRET) {
       return res.status(503).json({
@@ -47,7 +50,14 @@ router.post("/auth/register", requireSameOrigin, async (req: Request, res: Respo
       fullName.trim().length < 2 ||
       county.trim().length < 2 ||
       phone.trim().length < 10 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+      typeof constituency !== "string" || constituency.trim().length < 2 ||
+      typeof ward !== "string" || ward.trim().length < 2 ||
+      !Number.isInteger(Number(salaryExpectation)) || Number(salaryExpectation) < 1 ||
+      (role === "employer" && (
+        typeof skills !== "string" || !skills.trim() ||
+        typeof experience !== "string" || !experience.trim()
+      ))
     ) {
       return res.status(400).json({
         message: "Full name, email, phone, password, role and county are required.",
@@ -92,11 +102,17 @@ router.post("/auth/register", requireSameOrigin, async (req: Request, res: Respo
         passwordHash,
         role,
         county: String(county).trim(),
-        constituency: constituency ? String(constituency).trim() : null,
-        ward: ward ? String(ward).trim() : null,
+        constituency: String(constituency).trim(),
+        ward: String(ward).trim(),
+        bio: typeof bio === "string" ? bio.trim() || null : null,
+        salaryExpectation: Number(salaryExpectation),
+        skills: typeof skills === "string" ? skills.trim() || null : null,
+        experience: typeof experience === "string" ? experience.trim() || null : null,
+        languages: typeof languages === "string" ? languages.trim() || null : null,
+        availability: typeof availability === "string" ? availability.trim() || null : null,
         accountStatus: "pending_payment",
         registrationFlow: "payment_first",
-        profileCompleted: false,
+        profileCompleted: true,
         paymentVerified: false,
       })
       .returning();
