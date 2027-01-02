@@ -83,7 +83,7 @@ router.get("/admin/dashboard", requireAdminSession, async (_req, res): Promise<v
         u.accountStatus === "active" &&
         u.passwordHash === null,
       paymentId: payment?.id ?? null,
-      mpesaCode: payment?.mpesaCode ?? null,
+      mpesaCode: payment?.mpesaReceiptNumber ?? payment?.mpesaCode ?? null,
       paymentAmount: payment?.amount ?? null,
       paymentStatus: payment?.status ?? null,
       paymentSubmittedAt: payment?.submittedAt?.toISOString() ?? null,
@@ -212,7 +212,10 @@ router.post("/admin/approve/:userId", requireStrictSameOrigin, requireAdminSessi
     .orderBy(desc(paymentsTable.submittedAt))
     .limit(1);
 
-  if (existingUser.registrationFlow === "payment_first" && payment?.status !== "pending") {
+  if (
+    existingUser.registrationFlow === "payment_first" &&
+    (payment?.status !== "pending" || (payment.paymentMethod === "stk" && !payment.paymentConfirmed))
+  ) {
     res.status(400).json({ error: "A pending payment is required before approval." });
     return;
   }
